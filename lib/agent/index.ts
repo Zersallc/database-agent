@@ -94,9 +94,11 @@ function queryCheckpointNote(queriesRun: number, hasLibraries: boolean): string 
 /**
  * Sampling, per thinking mode.
  *
- * Gemma 4's published recommendation, the same in both modes, which is what
- * syslab-default serves since 9 November 2026 and what syslab-server's Step 12
- * trial measured it at. Until then these were Qwen3's per-mode values (0.6/0.95
+ * Temperature 0.5, below Gemma 4's published 1.0, since 7 December 2026: run
+ * side by side it was never worse and steadier on traps (media 220 vs 218/240,
+ * sql 140/140 both, legacy 110/110 both, traps 50/50), with ~4% fewer model
+ * calls because fewer corrections fire. top_p stays Gemma 4's 0.95. Until 9
+ * November 2026 these were Qwen3's per-mode values (0.6/0.95
  * thinking, 0.7/0.8 not); set AGENT_TEMPERATURE / AGENT_TOP_P to go back to them
  * for a Qwen model. Sending nothing — which is what this did before that — is not
  * the neutral option it looks like. It leaves the variance to whatever
@@ -107,8 +109,8 @@ function queryCheckpointNote(queriesRun: number, hasLibraries: boolean): string 
  * all, for a provider that rejects a custom value rather than honoring it.
  */
 const SAMPLING = {
-  thinking: { temperature: 1.0, topP: 0.95 },
-  nonThinking: { temperature: 1.0, topP: 0.95 },
+  thinking: { temperature: 0.5, topP: 0.95 },
+  nonThinking: { temperature: 0.5, topP: 0.95 },
 } as const;
 
 /** An env override, `null` for "send nothing", or `undefined` to use the mode default. */

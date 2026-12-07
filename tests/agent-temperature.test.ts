@@ -85,15 +85,15 @@ afterEach(() => {
 });
 
 describe("sampling per thinking mode", () => {
-  test("thinking on asks for Gemma 4's values", async () => {
+  test("thinking on asks for the measured values (temperature 0.5, Gemma 4's top_p)", async () => {
     const request = await requestFor(true);
-    assert.equal(request.temperature, 1.0);
+    assert.equal(request.temperature, 0.5);
     assert.equal(request.topP, 0.95);
   });
 
   test("thinking off asks for the same values", async () => {
     const request = await requestFor(false);
-    assert.equal(request.temperature, 1.0);
+    assert.equal(request.temperature, 0.5);
     assert.equal(request.topP, 0.95);
   });
 
@@ -129,11 +129,11 @@ describe("the environment override", () => {
 
   test("nonsense falls back to the mode default rather than sending NaN", async () => {
     process.env.AGENT_TEMPERATURE = "warm";
-    assert.equal((await requestFor(false)).temperature, 1.0);
+    assert.equal((await requestFor(false)).temperature, 0.5);
   });
 
   test("an empty variable is the same as an unset one", async () => {
     process.env.AGENT_TEMPERATURE = "";
-    assert.equal((await requestFor(false)).temperature, 1.0);
+    assert.equal((await requestFor(false)).temperature, 0.5);
   });
 });
