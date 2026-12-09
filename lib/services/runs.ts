@@ -70,10 +70,29 @@ export function serializeRun(doc: RunDoc) {
   };
 }
 
+/**
+ * A run route may live 300 s (maxDuration); one still open well past that lost
+ * its process — a deploy or crash mid-answer — and nothing else will close it.
+ */
+const RUN_DEADLINE_MS = 360_000;
+
 export async function requireRun(tenantId: string, runId: string): Promise<RunDoc> {
   const doc = await stores().documents.get<RunDoc>("runs", tenantId, runId);
   if (!doc) throw notFound("run", runId);
-  return doc;
+  const open = doc.status === "running" || doc.status === "queued";
+  if (!open || Date.now() - Date.parse(doc.created_at) <= RUN_DEADLINE_MS) return doc;
+
+  const closed: RunDoc = {
+    ...doc,
+    status: "failed",
+    error: {
+      code: "run_interrupted",
+      message: "The run stopped before it finished, most likely because the server restarted. Ask the question again.",
+    },
+    completed_at: new Date().toISOString(),
+  };
+  await stores().documents.put("runs", tenantId, closed);
+  return closed;
 }
 
 export type CreateRunInput = {
