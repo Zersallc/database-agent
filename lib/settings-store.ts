@@ -16,8 +16,9 @@ export type Settings = {
   /**
    * Whether an OpenAI-compatible provider (Qwen, etc.) may think before
    * answering — its `enable_thinking` chat-template flag. Off by default:
-   * thinking roughly triples response time and token cost, and should be an
-   * explicit choice rather than a silent cost on every message. Anthropic
+   * on Gemma 4 (7 December 2026, EVAL_THINKING=1) it wrote ~9× the tokens,
+   * production answers took 10–63 s instead of 1–6 s, and it scored no
+   * better (traps 47/50 vs 50/50, media 88% vs 92%). Anthropic
    * ignores this — its adaptive thinking always decides for itself.
    */
   enableThinking: boolean;

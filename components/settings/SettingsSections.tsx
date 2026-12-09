@@ -155,7 +155,7 @@ export function ChatSection({ settings }: { settings: Settings }) {
 
         <Row
           label="Model thinking"
-          description="Let the model reason before answering, shown via Show thinking on a reply. Roughly triples response time and token cost — off by default. Anthropic decides this for itself regardless of this setting."
+          description="Let the model reason before answering, shown via Show thinking on a reply. About 10× slower, and on everyday questions no more accurate — useful for seeing why it answered as it did, or for unusually complex analysis. Off by default. Anthropic decides this for itself regardless of this setting."
           htmlFor="enable-thinking"
         >
           <Switch

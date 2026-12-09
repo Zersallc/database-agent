@@ -608,7 +608,7 @@ export type AgentRunInput = {
   client: ModelClient | null;
   /** Reasoning depth. Only the Anthropic adapter acts on it. */
   effort?: string;
-  /** Whether the model may think before answering. Off costs nothing extra; on roughly triples latency and output tokens. Defaults to off. */
+  /** Whether the model may think before answering. Off costs nothing extra; on Gemma 4 it is ~9× the output tokens and no more accurate (see lib/settings-store.ts). Defaults to off. */
   enableThinking?: boolean;
   /** Null when report generation isn't wired for this run (no hospital data connected). */
   reportGenerator: ReportGenerator | null;

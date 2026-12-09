@@ -186,6 +186,8 @@ export async function runCase(kase: EvalCase, client: ModelClient, options: RunO
     reportGenerator: kase.reportGenerator ?? null,
     libraries,
     now: kase.now,
+    // The app's "Model thinking" setting; off unless EVAL_THINKING=1.
+    enableThinking: process.env.EVAL_THINKING === "1",
   })) {
     events.push(event);
     // What the model wrote last: a reset means the text so far was discarded.
