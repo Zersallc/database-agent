@@ -32,6 +32,10 @@ import { ModelProviderError } from "./types";
 /** Generous: an agent turn on a slow local model legitimately takes minutes. */
 const REQUEST_TIMEOUT_MS = Number(process.env.MODEL_REQUEST_TIMEOUT_MS ?? 300000);
 
+/** Gateway statuses for a model server that is down for a moment, and the waits before each resend. */
+const RETRYABLE = new Set([502, 503, 504]);
+const RETRY_DELAYS_MS = [1000, 3000, 6000];
+
 export class OpenAiCompatibleModelClient implements ModelClient {
   readonly kind = "openai_compatible" as const;
   readonly model: string;
@@ -153,34 +157,16 @@ export class OpenAiCompatibleModelClient implements ModelClient {
   }
 
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-    const response = await this.request("/chat/completions", {
-      method: "POST",
-      body: JSON.stringify({
-        model: this.model,
-        max_tokens: request.maxTokens,
-        stream: true,
-        // Providers that support it report token usage on the final chunk.
-        // The ones that do not simply ignore the field.
-        stream_options: { include_usage: true },
-        messages: toOpenAiMessages(request.system, request.messages),
-        ...(request.tools.length > 0
-          ? {
-              tools: request.tools.map(toOpenAiTool),
-              tool_choice: request.toolChoice ?? "auto",
-            }
-          : {}),
-        // Non-standard vLLM/SGLang field — only sent when thinking is
-        // actually wanted, so providers that don't recognize it (OpenAI,
-        // DeepSeek, Groq, ...) never see it and today's behavior is
-        // unchanged unless someone opts in.
-        ...(request.enableThinking ? { chat_template_kwargs: { enable_thinking: true } } : {}),
-        // Omitted rather than defaulted when null, so a provider that rejects
-        // a custom temperature outright (OpenAI's reasoning models) can still
-        // be used — see AGENT_TEMPERATURE in lib/agent/index.ts.
-        ...(request.temperature !== null ? { temperature: request.temperature } : {}),
-        ...(request.topP !== null ? { top_p: request.topP } : {}),
-      }),
-    });
+    // A gateway answers 502/503/504 while the model server behind it restarts
+    // or loads (19 failed runs in production). Nothing has streamed yet, so a
+    // short wait and a resend is safe; past ~10 s it is an outage, not a blip.
+    let response = await this.send(request);
+    for (const delay of RETRY_DELAYS_MS) {
+      if (!RETRYABLE.has(response.status)) break;
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      response = await this.send(request);
+    }
 
     if (!response.ok || !response.body) {
       throw new ModelProviderError(await errorDetail(response), response.status);
@@ -212,6 +198,37 @@ export class OpenAiCompatibleModelClient implements ModelClient {
     }
 
     yield { type: "turn", turn: accumulator.finish(this.model) };
+  }
+
+  private send(request: ModelRequest): Promise<Response> {
+    return this.request("/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: this.model,
+        max_tokens: request.maxTokens,
+        stream: true,
+        // Providers that support it report token usage on the final chunk.
+        // The ones that do not simply ignore the field.
+        stream_options: { include_usage: true },
+        messages: toOpenAiMessages(request.system, request.messages),
+        ...(request.tools.length > 0
+          ? {
+              tools: request.tools.map(toOpenAiTool),
+              tool_choice: request.toolChoice ?? "auto",
+            }
+          : {}),
+        // Non-standard vLLM/SGLang field — only sent when thinking is
+        // actually wanted, so providers that don't recognize it (OpenAI,
+        // DeepSeek, Groq, ...) never see it and today's behavior is
+        // unchanged unless someone opts in.
+        ...(request.enableThinking ? { chat_template_kwargs: { enable_thinking: true } } : {}),
+        // Omitted rather than defaulted when null, so a provider that rejects
+        // a custom temperature outright (OpenAI's reasoning models) can still
+        // be used — see AGENT_TEMPERATURE in lib/agent/index.ts.
+        ...(request.temperature !== null ? { temperature: request.temperature } : {}),
+        ...(request.topP !== null ? { top_p: request.topP } : {}),
+      }),
+    });
   }
 }
 
