@@ -33,7 +33,7 @@ export function AttachmentPicker({
         size="icon-sm"
         variant="ghost"
         disabled={disabled}
-        aria-label="Attach an image"
+        aria-label="Attach a PDF or image"
         onClick={() => inputRef.current?.click()}
       >
         <PaperclipIcon />

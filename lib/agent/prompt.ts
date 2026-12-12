@@ -9,6 +9,7 @@
  */
 
 import type { SchemaColumn, SchemaTable } from "@/lib/connectors";
+import { renderAttachmentRules } from "./attachments";
 import { sanitizeDescription } from "./libraries";
 import { databaseSourceLine } from "./provenance";
 
@@ -333,6 +334,8 @@ export type PromptInput = {
    * describes that prompt, and `tests/prompt-document-search.test.ts` pins it.
    */
   libraries?: PromptLibrary[];
+  /** Set when the reader attached files; `partial` when a PDF is only partly in the conversation. */
+  attachments?: { partial: boolean };
 };
 
 /**
@@ -506,6 +509,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       ? [renderSourceChoice(input.connections.length)]
       : []),
     ...(libraries.length > 0 ? [renderSources(input.connections, libraries)] : []),
+    ...(input.attachments ? [renderAttachmentRules(input.attachments.partial)] : []),
     OUTPUT_FORMAT,
     DETAIL_GUIDANCE[input.responseDetail],
     renderCurrentDate(input.now),

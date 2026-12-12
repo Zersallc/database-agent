@@ -137,6 +137,7 @@ function fromMessageDoc(doc: {
   usage?: { input_tokens: number; output_tokens: number } | null;
   duration_ms?: number | null;
   run_id?: string | null;
+  attachments?: { file_id: string; name: string; mime_type: string; size_bytes: number | null }[];
 }): StoreMessage {
   return {
     id: doc.id,
@@ -146,6 +147,12 @@ function fromMessageDoc(doc: {
     usage: doc.usage ?? null,
     durationMs: doc.duration_ms ?? null,
     runId: doc.run_id ?? null,
+    attachments: (doc.attachments ?? []).map((file) => ({
+      id: file.file_id,
+      name: file.name,
+      mimeType: file.mime_type,
+      sizeBytes: file.size_bytes,
+    })),
   };
 }
 

@@ -31,7 +31,7 @@ export type ToolCall = {
  * invalidate the turn. Adapters that do not need it ignore it.
  */
 export type ModelMessage =
-  | { role: "user"; content: string }
+  | { role: "user"; content: string; images?: { mimeType: string; base64: string }[] }
   | { role: "assistant"; content: string; toolCalls: ToolCall[]; raw?: unknown }
   | { role: "tool"; toolCallId: string; toolName: string; content: string; isError: boolean };
 

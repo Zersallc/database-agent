@@ -23,6 +23,7 @@ import {
   type Attachment,
   type ConversationDoc,
 } from "./conversations";
+import { loadAttachments, resolveAttachments } from "./files";
 import { resolveModelClient } from "./model-providers";
 import { buildAgentContext } from "./playbook";
 import { resolveSources } from "./sources";
@@ -145,10 +146,12 @@ export async function* executeRun(
     connection = await requireConnection(tenantId, connectionId);
   }
 
+  const attachments = await resolveAttachments(tenantId, input.attachments ?? []);
+
   const requestMessage = await appendMessage(tenantId, conversation, {
     role: "user",
     content: input.content,
-    attachments: input.attachments,
+    attachments,
   });
 
   let run: RunDoc = {
@@ -173,10 +176,13 @@ export async function* executeRun(
   yield { type: "run.created", run_id: runId, run: serializeRun(run) };
 
   try {
-    const history = (await conversationHistory(tenantId, conversation.id))
+    const earlier = (await conversationHistory(tenantId, conversation.id))
       // The question was just appended; the agent receives it separately.
-      .filter((message) => message.id !== requestMessage.id)
-      .map((message) => ({ role: message.role, content: message.content }));
+      .filter((message) => message.id !== requestMessage.id);
+    const history = earlier.map((message) => ({ role: message.role, content: message.content }));
+
+    const earlierAttachments = earlier.reverse().flatMap((message) => message.attachments ?? []);
+    const hasAttachments = attachments.length + earlierAttachments.length > 0;
 
     const playbookContext = await buildAgentContext(tenantId);
 
@@ -273,6 +279,9 @@ export async function* executeRun(
       client: resolved?.client ?? null,
       reportGenerator,
       libraries,
+      ...(hasAttachments
+        ? { attachments: await loadAttachments(tenantId, attachments, earlierAttachments) }
+        : {}),
     })) {
       if (event.type === "step") {
         steps.push(event.step);

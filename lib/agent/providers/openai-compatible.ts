@@ -401,7 +401,19 @@ export function toOpenAiMessages(system: string, messages: ModelMessage[]): any[
 
   for (const message of messages) {
     if (message.role === "user") {
-      out.push({ role: "user", content: message.content });
+      out.push({
+        role: "user",
+        // A plain string unless there is an image: some servers accept nothing else.
+        content: message.images?.length
+          ? [
+              ...message.images.map((image) => ({
+                type: "image_url",
+                image_url: { url: `data:${image.mimeType};base64,${image.base64}` },
+              })),
+              { type: "text", text: message.content },
+            ]
+          : message.content,
+      });
       continue;
     }
 

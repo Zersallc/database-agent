@@ -12,6 +12,7 @@ import { notFound } from "@/lib/api/errors";
 import { newId } from "@/lib/api/ids";
 import { buildPage, type ListParams, type Page } from "@/lib/api/pagination";
 import { stores } from "@/lib/providers";
+import { claimFiles, deleteConversationFiles } from "./files";
 
 export const NEW_CONVERSATION_TITLE = "New chat";
 
@@ -150,9 +151,20 @@ export async function updateConversation(
   return updated ?? existing;
 }
 
-/** Deletes the conversation and every message in it. */
+/** Deletes the conversation, every message in it, and the files only it uses. */
 export async function deleteConversation(tenantId: string, conversationId: string): Promise<void> {
   const { documents } = stores();
+  // Files first, while the messages that name them still exist.
+  const messages = await documents.list<MessageDoc>("messages", tenantId, {
+    where: [{ field: "conversation_id", equals: conversationId }],
+    orderBy: "created_at",
+    order: "asc",
+  });
+  await deleteConversationFiles(
+    tenantId,
+    conversationId,
+    messages.flatMap((message) => message.attachments ?? [])
+  );
   await documents.deleteWhere("messages", tenantId, [
     { field: "conversation_id", equals: conversationId },
   ]);
@@ -216,6 +228,9 @@ export async function appendMessage(
     created_at: now,
   };
 
+  // Claimed before the message exists: the other way round, a failure in
+  // between would leave a file no conversation's deletion ever reaches.
+  await claimFiles(tenantId, conversation.id, doc.attachments);
   await stores().documents.put("messages", tenantId, doc);
 
   // A conversation still called "New chat" takes its name from the first thing

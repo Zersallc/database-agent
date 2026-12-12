@@ -18,7 +18,7 @@ Four interfaces, in [`lib/providers/types.ts`](../../lib/providers/types.ts).
 |---|---|---|
 | `DocumentStore` | Connections, conversations, messages, runs, queries, playbook, users | `memory`, `firestore` |
 | `KeyValueStore` | Rate-limit counters, idempotency records, schema cache | `memory`, `firestore` |
-| `BlobStore` | Attachments | `memory`, `gcs`, `s3` |
+| `BlobStore` | Attachments | `memory`, `gcs`, `s3`, `postgres` |
 | `SecretStore` | Database credentials | `env`, `gcp-secret-manager` |
 
 Cloud SDKs are **optional dependencies**, loaded at runtime. A GCP deployment
@@ -54,7 +54,7 @@ Nothing is required. Everything below changes a default.
 |---|---|---|
 | `METADATA_DRIVER` | `memory` | `memory` \| `firestore` |
 | `KV_DRIVER` | `memory` | `memory` \| `firestore` |
-| `BLOB_DRIVER` | `memory` | `memory` \| `gcs` \| `s3` |
+| `BLOB_DRIVER` | `memory` | `memory` \| `gcs` \| `s3` \| `postgres`. `postgres` keeps uploads in the app's own database, for a deployment with no bucket. On `memory`, every uploaded PDF and image is lost on restart |
 | `SECRET_DRIVER` | `env` | `env` \| `gcp-secret-manager` |
 
 ### Google Cloud
@@ -100,6 +100,7 @@ provider of its own, and exist for deployments configured entirely through env
 | `AGENT_MAX_TOKENS` | 32000 | |
 | `AGENT_MAX_ITERATIONS` | 12 | Model↔tool round trips before the loop gives up |
 | `AGENT_RESULT_CHARS` | 12000 | Characters of row data per query sent to the model. Does not affect the table the reader sees |
+| `AGENT_DOCUMENT_CHARS` | 48000 | Characters of attached PDF text put in front of the model, across the conversation: about 20 dense pages. A PDF that fits is shown whole; a longer one shows its opening pages, and the model searches and reads the rest with a `read_pdf` tool |
 | `AGENT_CELL_CHARS` | 400 | Longest single cell before it is trimmed, with the trim stated in the value |
 | `AGENT_TEMPERATURE` | 0.6 thinking / 0.7 not | OpenAI-compatible only. `default` sends no temperature at all |
 | `AGENT_TOP_P` | 0.95 thinking / 0.8 not | OpenAI-compatible only. `default` sends no `top_p` at all |
@@ -130,6 +131,25 @@ answer is vague.
 | `MEDIA_CONNECTIONS_ENABLED` | `false` | Whether the agent is offered a workspace's media connections as document libraries. Only `true` or `1` turns it on. It is also the kill switch: off, every library disappears from the agent and the records stay untouched. What keeps database paths away from media records does not depend on it |
 | `RETRIEVAL_BASE_URL`, `RETRIEVAL_TOKEN` | unset | The deployment's `default` syslab-server, which media connections name by reference. Never stored on a connection. Without them a library's search reports "not set up" |
 | `RETRIEVAL_REQUEST_TIMEOUT_MS` | 15000 | How long one document search may take before it is reported as timed out |
+
+### Attachments in chat
+
+A question can carry PDFs (20 MB, 500 pages read) and images (5 MB). PDF text is
+extracted on upload; a PDF with no readable text, such as a scan, is refused in
+the chat with the reason. Images go to the model as they are, so the configured
+model must accept them.
+
+One image is shown to the model at a time, the newest in the conversation.
+`MAX_IMAGES` in [`lib/workspace.ts`](../../lib/workspace.ts) is 1 because the
+vLLM server this runs against refuses a prompt with more; raise it together with
+that server's `--limit-mm-per-prompt`.
+
+Figures in an answer are checked against the PDF text the model was shown. They
+cannot be checked against an image, so while one is in the conversation the
+invented-figure check is off.
+
+Deleting a conversation deletes its files, except one another conversation also
+uses.
 
 ### Limits and behavior
 

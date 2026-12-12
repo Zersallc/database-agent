@@ -24,7 +24,7 @@ import {
   MemoryDocumentStore,
   MemoryKeyValueStore,
 } from "./memory";
-import { PostgresDocumentStore, PostgresSecretStore } from "./postgres";
+import { PostgresBlobStore, PostgresDocumentStore, PostgresSecretStore } from "./postgres";
 import type { BlobStore, DocumentStore, KeyValueStore, SecretStore } from "./types";
 
 export type Stores = {
@@ -96,10 +96,12 @@ function buildBlobStore(): BlobStore {
         endpoint: env("S3_ENDPOINT"),
         prefix: env("S3_PREFIX"),
       });
+    case "postgres":
+      return new PostgresBlobStore();
     case "memory":
       return new MemoryBlobStore();
     default:
-      throw new Error(`Unknown BLOB_DRIVER '${env("BLOB_DRIVER")}'. Supported: memory, gcs, s3.`);
+      throw new Error(`Unknown BLOB_DRIVER '${env("BLOB_DRIVER")}'. Supported: memory, gcs, s3, postgres.`);
   }
 }
 
@@ -157,7 +159,7 @@ export function providerWarnings(): string[] {
   }
   if (blobs.driver === "memory") {
     warnings.push(
-      "Attachments are in memory and are lost on restart. Set BLOB_DRIVER=gcs (or s3) for production."
+      "Attachments are in memory and are lost on restart. Set BLOB_DRIVER=gcs (or s3, or postgres) for production."
     );
   }
   if (secrets.driver === "env" && process.env.NODE_ENV === "production") {

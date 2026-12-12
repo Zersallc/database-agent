@@ -82,6 +82,7 @@ export function ChatWorkspace() {
     const userMessageId = crypto.randomUUID();
     const assistantMessageId = crypto.randomUUID();
 
+    const sent = attachments;
     setInput("");
     setAttachments([]);
     setStepsByConversation((prev) => ({ ...prev, [conversationId]: [] }));
@@ -93,7 +94,12 @@ export function ChatWorkspace() {
       // history fetch then overwrites it when it lands.
       await waitForMessages(conversationId);
 
-      appendLocalMessage(conversationId, { id: userMessageId, role: "user", content: trimmed });
+      appendLocalMessage(conversationId, {
+        id: userMessageId,
+        role: "user",
+        content: trimmed,
+        attachments: sent,
+      });
       appendLocalMessage(conversationId, {
         id: assistantMessageId,
         role: "assistant",
@@ -106,6 +112,12 @@ export function ChatWorkspace() {
         headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({
           content: trimmed,
+          attachments: sent.map((file) => ({
+            file_id: file.id,
+            name: file.name,
+            mime_type: file.mimeType,
+            size_bytes: file.sizeBytes ?? undefined,
+          })),
           connection_id: activeConnection.id || undefined,
           response_detail: settings.responseDetail,
           enable_thinking: settings.enableThinking,

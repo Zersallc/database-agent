@@ -180,7 +180,18 @@ export function toAnthropicMessages(messages: ModelMessageList): any[] {
     flush();
 
     if (message.role === "user") {
-      out.push({ role: "user", content: message.content });
+      out.push({
+        role: "user",
+        content: message.images?.length
+          ? [
+              ...message.images.map((image) => ({
+                type: "image",
+                source: { type: "base64", media_type: image.mimeType, data: image.base64 },
+              })),
+              { type: "text", text: message.content },
+            ]
+          : message.content,
+      });
       continue;
     }
 

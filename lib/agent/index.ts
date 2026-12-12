@@ -21,6 +21,13 @@
 import { ApiError } from "@/lib/api/errors";
 import type { QueryResult, SchemaTable } from "@/lib/connectors";
 import { MissingModuleError } from "@/lib/providers/optional-module";
+import {
+  READ_PDF_TOOL_NAME,
+  buildReadPdfTool,
+  readPdf,
+  renderAttachments,
+  type AgentAttachments,
+} from "./attachments";
 import { DEMO_REPLY } from "./demo-reply";
 import {
   foundNothing,
@@ -492,6 +499,22 @@ function claimsAMostCommonValue(text: string): boolean {
 }
 
 /**
+ * Whether the data in this reply's chart or table blocks is all in the attached
+ * text. Only a chart's `data` arrays are read: the rest of an ECharts option is
+ * sizes and positions, which no document contains.
+ */
+function drawnFrom(attachedText: string, text: string): boolean {
+  if (!attachedText) return false;
+  const available = new Set(numbersWithContext(attachedText).map(({ value }) => value));
+  const blocks = [...text.matchAll(/```(table|chart)\b([\s\S]*?)(?:```|$)/g)];
+  return blocks.every(([, kind, body]) => {
+    const data = kind === "table" ? body : [...body.matchAll(/"data"\s*:\s*\[([^\]]*)/g)].map((m) => m[1]).join(" ");
+    const figures = numbersWithContext(data);
+    return figures.length > 0 && figures.every(({ value }) => available.has(value));
+  });
+}
+
+/**
  * Why this turn should be asked again with the tool made mandatory, or null to
  * accept it as it stands.
  *
@@ -522,9 +545,12 @@ function unbackedAnswerReason(
   text: string,
   grounded: string[],
   valueSources: string[],
-  sqlWasAskedFor: boolean
+  sqlWasAskedFor: boolean,
+  attached: { text: string; images: boolean }
 ): string | null {
-  if (/```(table|chart)\b/.test(text)) return "The reply presented data that no query produced.";
+  if (/```(table|chart)\b/.test(text) && !attached.images && !drawnFrom(attached.text, text)) {
+    return "The reply presented data that no query produced.";
+  }
   // The exception above, kept narrow: an unrun ```sql block is only legitimate
   // when the reader asked for SQL. Otherwise it is a query written instead of
   // run, and Gemma 4 followed it with an invented answer ("It was reported by
@@ -532,6 +558,11 @@ function unbackedAnswerReason(
   // nothing below caught it.
   if (!sqlWasAskedFor && /```sql\b/i.test(text)) {
     return "The reply wrote a query instead of running it.";
+  }
+  // What an image says cannot be read here, so a figure or name taken from one
+  // looks exactly like an invented one. Only the promise check still holds.
+  if (attached.images) {
+    return promisesAnActionItDidNotTake(text) ? "The reply said it would run a query and then did not." : null;
   }
   if (statesUngroundedFigure(text, grounded)) {
     return "The reply stated a figure that no query in this conversation produced.";
@@ -623,6 +654,8 @@ export type AgentRunInput = {
    * nothing else: see lib/agent/libraries.ts.
    */
   libraries?: AgentLibrary[];
+  /** Files attached anywhere in the conversation, already read. Absent when there are none. */
+  attachments?: AgentAttachments;
   /**
    * Wall-clock date the model should ground relative and year-omitted dates
    * in. Defaults to the real clock; overridable so a test can pin "today"
@@ -735,6 +768,15 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
   // anything. Every later decision about libraries is made against this list.
   const libraries = input.libraries ?? [];
 
+  const attached = input.attachments ? renderAttachments(input.attachments) : null;
+  const images = input.attachments?.images ?? [];
+  for (const { name, detail } of attached?.shown ?? []) {
+    yield emit({ label: `Read ${name}`, status: "done", detail, query_id: null });
+  }
+  for (const { name, reason } of input.attachments?.notShown ?? []) {
+    yield emit({ label: `Could not use ${name}`, status: "failed", detail: reason, query_id: null });
+  }
+
   const system = buildSystemPrompt({
     playbookContext: input.playbookContext,
     responseDetail: input.responseDetail,
@@ -745,6 +787,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       description: c.description,
     })),
     libraries: libraries.map((library) => ({ name: library.name, description: library.description })),
+    ...(attached ? { attachments: { partial: attached.partial.length > 0 } } : {}),
     now: input.now ?? new Date(),
   });
 
@@ -757,13 +800,18 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
         ? { role: "user", content: message.content }
         : { role: "assistant", content: message.content, toolCalls: [] }
     ),
-    { role: "user", content: input.question },
+    {
+      role: "user",
+      content: attached ? `${attached.text}\n\nQuestion: ${input.question}` : input.question,
+      ...(images.length > 0 ? { images } : {}),
+    },
   ];
 
   const tools = [
     ...(input.connections.length > 0 ? [buildRunSqlTool(input.connections)] : []),
     ...(input.reportGenerator ? [GENERATE_ESG_REPORT_TOOL] : []),
     ...(libraries.length > 0 ? [buildSearchDocumentsTool(libraries)] : []),
+    ...(attached?.partial.length ? [buildReadPdfTool(attached.partial)] : []),
   ];
   let answer = "";
   let reasoning = "";
@@ -866,7 +914,11 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
    * turn counts as grounded only if that turn said it out loud — the same
    * standard the reader was held to.
    */
-  const grounded = [input.question, ...input.history.map((message) => message.content)];
+  const grounded = [
+    input.question,
+    ...input.history.map((message) => message.content),
+    ...(attached ? [attached.text] : []),
+  ];
   /**
    * The same sources plus the schema, for quoted values only. A column name or
    * one of the values the schema lists for a column is something the model read
@@ -997,12 +1049,27 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
          */
         const unbacked =
           !forcedRetryUsed && toolCallsMade === 0 && tools.length > 0
-            ? unbackedAnswerReason(answer, grounded, valueSources, sqlWasAskedFor)
+            ? unbackedAnswerReason(answer, grounded, valueSources, sqlWasAskedFor, {
+                text: attached?.text ?? "",
+                images: images.length > 0,
+              })
             : null;
 
         if (unbacked) {
           forcedRetryUsed = true;
-          toolChoice = "required";
+          if (input.attachments && (input.attachments.pdfs.length > 0 || images.length > 0)) {
+            // Forcing a query here would be wrong as often as right: the answer
+            // may be in the file, with a total worked out from it. So say what
+            // was wrong and leave the choice of tool open.
+            messages.push({
+              role: "user",
+              content:
+                `${unbacked} Answer again using only what the attached files say or what a tool returns, and ` +
+                `state no figure that neither one backs.`,
+            });
+          } else {
+            toolChoice = "required";
+          }
           yield emit({
             label: "Answered without running a query — retrying",
             status: "done",
@@ -1231,7 +1298,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
          * forced: the fix may be a SUM query or just dropping the figure.
          */
         const unbackedFigure =
-          !figureCorrected && toolCallsMade > 0
+          !figureCorrected && toolCallsMade > 0 && images.length === 0
             ? unbackedFigureAfterQueries(answer, messages, grounded, numericColumns)
             : null;
         if (unbackedFigure) {
@@ -1381,6 +1448,20 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
               isError: true,
             });
           }
+          continue;
+        }
+
+        if (call.name === READ_PDF_TOOL_NAME && attached?.partial.length) {
+          const read = readPdf(attached.partial, call.input);
+          const failed = "error" in read;
+          if (!failed) yield emit({ label: read.label, status: "done", detail: read.detail, query_id: null });
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: failed ? read.error : read.content,
+            isError: failed,
+          });
           continue;
         }
 
@@ -1590,7 +1671,7 @@ export async function* runAgent(input: AgentRunInput): AsyncGenerator<AgentEvent
       usage: { input_tokens: inputTokens, output_tokens: outputTokens },
     };
   } catch (error) {
-    yield { type: "failed", error: translate(error), steps };
+    yield { type: "failed", error: translate(error, images.length > 0), steps };
   }
 }
 
@@ -1801,7 +1882,7 @@ function summarize(
   };
 }
 
-function translate(error: unknown): ApiError {
+function translate(error: unknown, sentImage: boolean): ApiError {
   if (error instanceof ApiError) return error;
 
   if (error instanceof MissingModuleError) {
@@ -1829,7 +1910,8 @@ function translate(error: unknown): ApiError {
       { cause: error }
     );
   }
-  return new ApiError("upstream_model_error", `The model provider failed: ${message}`, {
+  const hint = sentImage ? " This conversation includes an image, which this model may not accept." : "";
+  return new ApiError("upstream_model_error", `The model provider failed: ${message}${hint}`, {
     cause: error,
   });
 }

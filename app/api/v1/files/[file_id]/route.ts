@@ -1,5 +1,5 @@
 import { defineRoute } from "@/lib/api/handler";
-import { readFileBytes, requireFile, serializeFile } from "@/lib/services/files";
+import { deleteUnusedFile, readFileBytes, requireFile, serializeFile } from "@/lib/services/files";
 
 export const runtime = "nodejs";
 
@@ -33,7 +33,7 @@ export const GET = defineRoute<Params>({
           "Content-Length": String(doc.size_bytes),
           // `attachment` rather than `inline`: an uploaded SVG or HTML file
           // rendered in the browser would execute in this origin.
-          "Content-Disposition": `attachment; filename="${encodeURIComponent(doc.name)}"`,
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`,
           "Cache-Control": "private, max-age=300",
           "X-Content-Type-Options": "nosniff",
         },
@@ -41,5 +41,15 @@ export const GET = defineRoute<Params>({
     }
 
     return { body: await serializeFile(doc) };
+  },
+});
+
+/** Discards an upload that was never sent, such as one removed from the composer. */
+export const DELETE = defineRoute<Params>({
+  scopes: ["files:write"],
+  rateLimit: "write",
+  handler: async ({ principal, params }) => {
+    await deleteUnusedFile(principal.tenantId, params.file_id);
+    return { status: 204 };
   },
 });

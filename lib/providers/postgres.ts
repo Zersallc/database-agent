@@ -1,6 +1,6 @@
 /**
- * Postgres-backed document and secret stores — METADATA_DRIVER=postgres /
- * SECRET_DRIVER=postgres.
+ * Postgres-backed document, blob and secret stores — METADATA_DRIVER=postgres /
+ * BLOB_DRIVER=postgres / SECRET_DRIVER=postgres.
  *
  * Reuses the same medi_merchant database everything else in this app already
  * talks to (see lib/db.ts), rather than adding a second data store
@@ -20,6 +20,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import type {
+  BlobMetadata,
+  BlobStore,
   Collection,
   Doc,
   DocumentStore,
@@ -123,6 +125,68 @@ export class PostgresDocumentStore implements DocumentStore {
   async deleteWhere(collection: Collection, tenantId: string, where: Where[]): Promise<number> {
     const result = await prisma.appDocument.deleteMany({ where: whereInput(collection, tenantId, where) });
     return result.count;
+  }
+
+  async healthy(): Promise<boolean> {
+    try {
+      await prisma.appDocument.findFirst({ select: { id: true } });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+type StoredBlob = { content_type: string; size: number; content_base64: string };
+
+/**
+ * Attachment bytes as base64 rows in app_documents, for a deployment with no
+ * bucket. shortcut: a file is read whole into memory, so move to gcs or s3 if
+ * uploads grow past the MAX_UPLOAD_BYTES default.
+ */
+export class PostgresBlobStore implements BlobStore {
+  readonly driver = "postgres";
+
+  private where(key: string) {
+    // Keys start with the tenant; keeping it in its column lets an operator
+    // find or purge one tenant's files the way they would any other document.
+    return { collection: "blobs", tenantId: key.split("/")[0], docId: key };
+  }
+
+  async put(key: string, body: Uint8Array, contentType: string): Promise<BlobMetadata> {
+    const where = this.where(key);
+    const data: StoredBlob = {
+      content_type: contentType,
+      size: body.byteLength,
+      content_base64: Buffer.from(body).toString("base64"),
+    };
+    await prisma.appDocument.upsert({
+      where: { collection_tenantId_docId: where },
+      create: { ...where, data },
+      update: { data },
+    });
+    return { key, size: body.byteLength, contentType };
+  }
+
+  async get(key: string) {
+    const row = await prisma.appDocument.findUnique({
+      where: { collection_tenantId_docId: this.where(key) },
+    });
+    if (!row) return null;
+    const data = row.data as StoredBlob;
+    return {
+      body: new Uint8Array(Buffer.from(data.content_base64, "base64")),
+      metadata: { key, size: data.size, contentType: data.content_type },
+    };
+  }
+
+  async delete(key: string): Promise<void> {
+    await prisma.appDocument.deleteMany({ where: this.where(key) });
+  }
+
+  /** Nothing to sign: the caller streams through the API instead. */
+  async signedUrl(): Promise<string | null> {
+    return null;
   }
 
   async healthy(): Promise<boolean> {

@@ -28,8 +28,8 @@ with a runway to 2027-05-08 for any other caller still on it — see
 
 ## Requirements
 
-- **Node.js 20.9 or newer** (Next.js 16 refuses to start on older versions;
-  Node 22 LTS is what this was developed against)
+- **Node.js 24 or newer** (`unpdf`, which reads uploaded PDFs, fails on Node 20;
+  the Docker image runs Node 24)
 - npm
 
 Check with `node -v` before starting.

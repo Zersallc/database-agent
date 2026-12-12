@@ -792,7 +792,7 @@ paths:
     delete:
       operationId: deleteConversation
       tags: [Conversations]
-      summary: Delete a conversation and its messages
+      summary: Delete a conversation, its messages, and the files only it uses
       description: "Required scope: `conversations:write`."
       responses:
         "204":
@@ -1294,6 +1294,12 @@ paths:
         Required scope: `files:write`. Send the bytes as base64 in `content`.
         The response's `download_url` is a time-limited link; treat it as
         expiring and re-fetch the file to get a fresh one.
+
+        A PDF's text is extracted here, so a run it is attached to can read it.
+        Check `has_text`: false means nothing could be read (a scan, a
+        password-protected file, or a damaged one). PNG and JPEG images are
+        shown to the model as they are. Other types are stored, and the model
+        is told they cannot be read.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1338,6 +1344,19 @@ paths:
               schema: { $ref: "#/components/schemas/File" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteFile
+      tags: [Files]
+      summary: Discard an unused upload
+      description: |
+        Required scope: `files:write`. Only for a file no conversation uses.
+        One that is in use is deleted along with its conversation.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         default: { $ref: "#/components/responses/Error" }
 
   # --------------------------------------------------------------------------
@@ -2188,6 +2207,10 @@ components:
           type: array
           maxItems: 10
           items: { $ref: "#/components/schemas/Attachment" }
+          description: >-
+            Files to ask about. Only `file_id` is used; the rest is taken from
+            the stored file. An ID that is not this workspace's is a 404. Files
+            attached earlier in the conversation stay available to later runs.
         connection_id:
           type: string
           description: Overrides the conversation's connection for this run only.
@@ -2662,4 +2685,10 @@ components:
           type: [string, "null"]
           description: Time-limited URL. Re-fetch the file to get a fresh one.
         expires_at: { type: [string, "null"], format: date-time }
+        page_count:
+          type: [integer, "null"]
+          description: Pages in a PDF. Null for other types, or when the PDF could not be opened.
+        has_text:
+          type: [boolean, "null"]
+          description: Whether a PDF has text the agent can read. Null for other types.
         created_at: { type: string, format: date-time }

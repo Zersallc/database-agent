@@ -3,7 +3,7 @@
  *
  * `node --test` cannot find these files on its own. Passed a directory it only
  * matches JavaScript extensions, and the glob patterns that would match
- * `*.test.ts` did not land until Node 21 — below this project's floor of 20.9.
+ * `*.test.ts` did not land until Node 21, after this script was written.
  * A shell glob in the npm script would cover both, but only on a shell that
  * expands it, which rules out Windows.
  *

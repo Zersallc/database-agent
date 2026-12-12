@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { SparklesIcon } from "lucide-react";
+import { FileTextIcon, SparklesIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Markdown } from "./Markdown";
 import { ReportResponseButton } from "./ReportResponseDialog";
 import { ExecutedQueryBlock } from "./blocks/ExecutedQueryBlock";
 import { ThinkingBlock } from "./blocks/ThinkingBlock";
 import { queriesForRun, resultSignature, type ExecutedQuery } from "./blocks/sql/executed";
+import { fileUrl, isImage } from "@/lib/attachments";
 import type { StoreMessage } from "@/lib/chat-store";
 import type { Attachment } from "@/lib/workspace";
 
@@ -18,7 +19,18 @@ function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
   return (
     <>
       <div className="mb-1.5 flex flex-wrap justify-end gap-1.5">
-        {attachments.map((attachment) => (
+        {attachments.filter((attachment) => !isImage(attachment)).map((attachment) => (
+          <a
+            key={attachment.id}
+            href={fileUrl(attachment.id)}
+            download={attachment.name}
+            className="flex max-w-64 items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs transition-colors hover:bg-accent"
+          >
+            <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span className="truncate" title={attachment.name}>{attachment.name}</span>
+          </a>
+        ))}
+        {attachments.filter(isImage).map((attachment) => (
           <button
             key={attachment.id}
             type="button"
@@ -27,7 +39,7 @@ function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={attachment.dataUrl}
+              src={fileUrl(attachment.id)}
               alt={attachment.name}
               className="max-h-40 max-w-56 object-cover"
             />
@@ -41,7 +53,7 @@ function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
           {open && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={open.dataUrl}
+              src={fileUrl(open.id)}
               alt={open.name}
               className="max-h-[75vh] w-full rounded-lg object-contain"
             />
