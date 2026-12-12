@@ -40,6 +40,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConnectorsSetupSection } from "./ConnectorsSetupSection";
 import { DocumentLibrariesSection } from "./DocumentLibrariesSection";
 import { canManageDocumentLibraries } from "./media-connection-form";
 
@@ -124,7 +125,15 @@ const FILTER_CONFIG: FilterConfig<Row>[] = [
   { column: "status", label: "Status", type: "enum", getValue: (row) => row.connection.status },
 ];
 
-export function DatabaseMappingPage() {
+export function DatabaseMappingPage({
+  initialTab,
+  initialCompanyId,
+  signInResult,
+}: {
+  initialTab?: string;
+  initialCompanyId?: string;
+  signInResult?: string;
+}) {
   const { data: session } = useSession();
   // Presentation only. Every media route re-checks the role server-side with
   // `requireDeveloperRole`; an Admin who reaches this page (it is admin-gated,
@@ -510,13 +519,14 @@ export function DatabaseMappingPage() {
         <h1 className="text-lg font-semibold">Database Mapping</h1>
       </div>
 
-      <Tabs defaultValue="databases">
+      <Tabs defaultValue={initialTab === "connectors" ? "connectors" : "databases"}>
         <div className="-mx-1 overflow-x-auto px-1">
           <TabsList>
             <TabsTrigger value="databases">Databases</TabsTrigger>
             {showDocumentLibraries && (
               <TabsTrigger value="document-libraries">Document libraries</TabsTrigger>
             )}
+            {showDocumentLibraries && <TabsTrigger value="connectors">Connectors</TabsTrigger>}
           </TabsList>
         </div>
 
@@ -560,6 +570,15 @@ export function DatabaseMappingPage() {
         {showDocumentLibraries && (
           <TabsContent value="document-libraries" className="mt-4">
             <DocumentLibrariesSection companies={companies} />
+          </TabsContent>
+        )}
+        {showDocumentLibraries && (
+          <TabsContent value="connectors" className="mt-4">
+            <ConnectorsSetupSection
+              companies={companies}
+              initialCompanyId={initialCompanyId}
+              signInResult={signInResult}
+            />
           </TabsContent>
         )}
       </Tabs>

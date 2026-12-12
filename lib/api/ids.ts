@@ -18,6 +18,7 @@ export const ID_PREFIX = {
   apiKey: "key",
   connection: "conn",
   modelProvider: "mprov",
+  mcpConnector: "mcp",
   conversation: "conv",
   message: "msg",
   run: "run",

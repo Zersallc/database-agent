@@ -10,6 +10,7 @@
 
 import type { SchemaColumn, SchemaTable } from "@/lib/connectors";
 import { renderAttachmentRules } from "./attachments";
+import { renderConnectors, type AgentConnector } from "./connectors";
 import { sanitizeDescription } from "./libraries";
 import { databaseSourceLine } from "./provenance";
 
@@ -336,6 +337,8 @@ export type PromptInput = {
   libraries?: PromptLibrary[];
   /** Set when the reader attached files; `partial` when a PDF is only partly in the conversation. */
   attachments?: { partial: boolean };
+  /** MCP connectors offered this run. Nothing about them is rendered when there are none. */
+  connectors?: Pick<AgentConnector, "name" | "description" | "needsSignIn">[];
 };
 
 /**
@@ -510,6 +513,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       : []),
     ...(libraries.length > 0 ? [renderSources(input.connections, libraries)] : []),
     ...(input.attachments ? [renderAttachmentRules(input.attachments.partial)] : []),
+    ...(input.connectors?.length ? [renderConnectors(input.connectors)] : []),
     OUTPUT_FORMAT,
     DETAIL_GUIDANCE[input.responseDetail],
     renderCurrentDate(input.now),

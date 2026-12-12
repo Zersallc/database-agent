@@ -151,6 +151,29 @@ invented-figure check is off.
 Deleting a conversation deletes its files, except one another conversation also
 uses.
 
+### MCP connectors
+
+A connector lets one company's agent call tools on an outside MCP server. A
+Developer adds it under **Database Mapping → Connectors** and ticks the tools;
+everything starts off, at most 20 tools are on per company, and a tool whose
+definition changes on the server is switched off at the next **Check tools**.
+The agent calls a ticked tool without asking first, so leave tools that change
+data off.
+
+With **Each person signs in**, people connect their own account under
+**Settings → Connectors** and a run uses only the asker's sign-in. A question
+asked with an API key cannot use these connectors. The MCP server must accept
+`https://<this app>/api/mcp/callback` as a sign-in return address; the host
+comes from `AUTH_URL`, or from the request when that is unset. Answers are saved
+in chats, which everyone in the company can open.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MCP_PRIVATE_HOSTS` | unset | Comma-separated host names on the private network that connectors may reach, over http or https. Every other private address is refused |
+
+Only the Streamable HTTP transport is supported, not the older SSE one or local
+programs. [`lib/mcp/fetch.ts`](../../lib/mcp/fetch.ts) has the address rules.
+
 ### Limits and behavior
 
 | Variable | Default |

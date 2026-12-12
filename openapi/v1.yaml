@@ -106,6 +106,8 @@ tags:
       Document libraries (syslab-server) as a connection type alongside
       PostgreSQL. Developer-only and cross-company, like AI Feedback — see
       the note on each operation.
+  - name: MCP connectors
+    description: Outside MCP servers whose tools the agent may call.
 
 paths:
   # --------------------------------------------------------------------------
@@ -467,6 +469,212 @@ paths:
           description: Deleted, or already absent.
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        default: { $ref: "#/components/responses/Error" }
+
+  # --------------------------------------------------------------------------
+  # MCP connectors
+  # --------------------------------------------------------------------------
+  /v1/mcp-connectors:
+    get:
+      operationId: listMyMcpConnectors
+      tags: [MCP connectors]
+      summary: List the caller's company's connectors
+      description: |
+        Required scope: `connections:read`. Switched-on connectors only, and whether
+        the caller has connected their own account to each. No addresses or tools.
+      responses:
+        "200":
+          description: The connectors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/McpConnectorSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/mcp-connectors/{connector_id}/sign-in:
+    parameters:
+      - name: connector_id
+        in: path
+        required: true
+        schema: { type: string, examples: ["mcp_01HZX9K2"] }
+    post:
+      operationId: startMcpSignIn
+      tags: [MCP connectors]
+      summary: Start connecting your own account
+      description: |
+        Required scope: `runs:write`. Signed-in people only; an API key is refused.
+        Returns the page to open in the browser. `company_id` is for a Developer
+        setting up another company's connector.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpSignInStart" }
+      responses:
+        "200":
+          description: Where to send the browser
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorization_url]
+                properties:
+                  authorization_url: { type: string, format: uri }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMcpSignIn
+      tags: [MCP connectors]
+      summary: Disconnect your own account
+      description: |
+        Required scope: `runs:write`. Removes the caller's sign-in and nobody else's.
+      responses:
+        "204":
+          description: Done, or nothing to do.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/companies/{company_id}/mcp-connectors:
+    parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema: { type: string, examples: ["cmp_01HZX9K2"] }
+    get:
+      operationId: listMcpConnectors
+      tags: [MCP connectors]
+      summary: List a company's MCP connectors
+      description: |
+        Required scope: `connections:read`, Developer session only.
+      responses:
+        "200":
+          description: Every connector in the company
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/McpConnector" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMcpConnector
+      tags: [MCP connectors]
+      summary: Add an MCP connector
+      description: |
+        Required scope: `connections:write`, Developer session only. The address
+        must be https and public, unless its host is in `MCP_PRIVATE_HOSTS`. Tools
+        are read by `refresh-tools` and all start switched off.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpConnectorCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpConnector" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/companies/{company_id}/mcp-connectors/{connector_id}:
+    parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema: { type: string, examples: ["cmp_01HZX9K2"] }
+      - name: connector_id
+        in: path
+        required: true
+        schema: { type: string, examples: ["mcp_01HZX9K2"] }
+    patch:
+      operationId: updateMcpConnector
+      tags: [MCP connectors]
+      summary: Change a connector or choose its tools
+      description: |
+        Required scope: `connections:write`, Developer session only. `enabled_tools`
+        is the whole list: a tool not named is switched off. `url` and `auth` are
+        fixed at creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpConnectorUpdate" }
+      responses:
+        "200":
+          description: The updated connector
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpConnector" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMcpConnector
+      tags: [MCP connectors]
+      summary: Remove a connector
+      description: |
+        Required scope: `connections:write`, Developer session only. Also deletes
+        its token and everyone's sign-in to it.
+      responses:
+        "204":
+          description: Done, or nothing to do.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/companies/{company_id}/mcp-connectors/{connector_id}/refresh-tools:
+    parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema: { type: string, examples: ["cmp_01HZX9K2"] }
+      - name: connector_id
+        in: path
+        required: true
+        schema: { type: string, examples: ["mcp_01HZX9K2"] }
+    post:
+      operationId: refreshMcpConnectorTools
+      tags: [MCP connectors]
+      summary: Connect and read the server's tools
+      description: |
+        Required scope: `connections:write`, Developer session only. A tool that is
+        new or whose definition changed comes back switched off.
+      responses:
+        "200":
+          description: The connector with its current tools
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpConnector" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         default: { $ref: "#/components/responses/Error" }
 
   # --------------------------------------------------------------------------
@@ -1865,6 +2073,64 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
+    McpConnectorSummary:
+      type: object
+      required: [id, object, name, description, needs_sign_in, signed_in]
+      properties:
+        id: { type: string }
+        object: { type: string, const: mcp_connector }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        needs_sign_in: { type: boolean }
+        signed_in: { type: boolean }
+    McpSignInStart:
+      type: object
+      properties:
+        company_id: { type: string }
+        return_to: { type: string, enum: [settings, mapping], default: settings }
+    McpConnector:
+      type: object
+      required: [id, object, name, description, url, auth, enabled, tools, tools_checked_at, token_hint, created_at, updated_at]
+      properties:
+        id: { type: string }
+        object: { type: string, const: mcp_connector }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        url: { type: string }
+        auth: { type: string, enum: [none, token, sign_in] }
+        enabled: { type: boolean }
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, description, read_only, enabled]
+            properties:
+              name: { type: string }
+              description: { type: string }
+              read_only: { type: boolean, description: What the server claims. Not verified. }
+              enabled: { type: boolean }
+        tools_checked_at: { type: [string, "null"], format: date-time }
+        token_hint: { type: [string, "null"], description: Last four characters of the saved token. }
+        signed_in: { type: boolean, description: Whether the caller has signed in. Only in the list. }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    McpConnectorCreate:
+      type: object
+      required: [name, url, auth]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 300 }
+        url: { type: string, maxLength: 500 }
+        auth: { type: string, enum: [none, token, sign_in] }
+        token: { type: string, maxLength: 4000, writeOnly: true }
+    McpConnectorUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 300 }
+        enabled: { type: boolean }
+        token: { type: string, maxLength: 4000, writeOnly: true }
+        enabled_tools: { type: array, maxItems: 200, items: { type: string, maxLength: 200 } }
     MediaConnectionCreate:
       type: object
       required: [name]

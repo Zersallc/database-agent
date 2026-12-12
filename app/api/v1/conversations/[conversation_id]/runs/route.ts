@@ -66,6 +66,7 @@ export const POST = defineRoute<Params>({
       connectionId: input.connection_id,
       responseDetail: input.response_detail,
       enableThinking: input.enable_thinking,
+      asPerson: principal.apiKeyId === null,
     };
 
     if (input.stream) {

@@ -22,6 +22,9 @@ export type AuditAction =
   | "media_connection.created"
   | "media_connection.updated"
   | "media_connection.deleted"
+  | "mcp_connector.created"
+  | "mcp_connector.updated"
+  | "mcp_connector.deleted"
   | "data_access.updated";
 
 export async function recordAuditEvent(params: {

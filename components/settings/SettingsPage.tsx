@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isAdminRole } from "@/lib/roles";
 import { useSettings } from "@/lib/settings-store";
 import { AuditLogSection } from "./AuditLogSection";
+import { ConnectorsSection } from "./ConnectorsSection";
 import { ModelProviderSection } from "./ModelProviderSection";
 import { ReportBrandingSection } from "./ReportBrandingSection";
 import {
@@ -16,7 +17,7 @@ import {
   LocalDataSection,
 } from "./SettingsSections";
 
-export function SettingsPage() {
+export function SettingsPage({ initialTab, signInResult }: { initialTab?: string; signInResult?: string }) {
   const settings = useSettings();
   const { data: session } = useSession();
   const isAdmin = isAdminRole(session?.user?.role);
@@ -31,7 +32,7 @@ export function SettingsPage() {
         Preferences for this workspace. Team management lives under Users.
       </p>
 
-      <Tabs defaultValue="model-provider">
+      <Tabs defaultValue={initialTab === "connectors" ? "connectors" : "model-provider"}>
         <div className="-mx-1 overflow-x-auto px-1">
           <TabsList>
             <TabsTrigger value="model-provider">Model provider</TabsTrigger>
@@ -39,6 +40,7 @@ export function SettingsPage() {
             <TabsTrigger value="appearance">Appearance</TabsTrigger>
             <TabsTrigger value="chat">Chat</TabsTrigger>
             <TabsTrigger value="connections">Connections</TabsTrigger>
+            <TabsTrigger value="connectors">Connectors</TabsTrigger>
             <TabsTrigger value="local-data">Local data</TabsTrigger>
             {isAdmin && <TabsTrigger value="audit-log">Audit log</TabsTrigger>}
           </TabsList>
@@ -78,6 +80,10 @@ export function SettingsPage() {
 
         <TabsContent value="connections" className="mt-4">
           <ConnectionsSection settings={settings} />
+        </TabsContent>
+
+        <TabsContent value="connectors" className="mt-4">
+          <ConnectorsSection signInResult={signInResult} />
         </TabsContent>
 
         <TabsContent value="local-data" className="mt-4">

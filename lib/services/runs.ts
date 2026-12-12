@@ -24,6 +24,7 @@ import {
   type ConversationDoc,
 } from "./conversations";
 import { loadAttachments, resolveAttachments } from "./files";
+import { resolveConnectors } from "./mcp-connectors";
 import { resolveModelClient } from "./model-providers";
 import { buildAgentContext } from "./playbook";
 import { resolveSources } from "./sources";
@@ -102,6 +103,8 @@ export type CreateRunInput = {
   connectionId?: string;
   responseDetail: ResponseDetail;
   enableThinking: boolean;
+  /** True when `userId` is signed in and asking, not an API key they made. Connectors with a personal sign-in need it. */
+  asPerson?: boolean;
 };
 
 /** API-level event, mirroring the `RunEvent` schema in the contract. */
@@ -175,6 +178,7 @@ export async function* executeRun(
   await documents.put("runs", tenantId, run);
   yield { type: "run.created", run_id: runId, run: serializeRun(run) };
 
+  let closeConnectors = async () => {};
   try {
     const earlier = (await conversationHistory(tenantId, conversation.id))
       // The question was just appended; the agent receives it separately.
@@ -190,6 +194,9 @@ export async function* executeRun(
     // the application before the model is asked anything. See
     // lib/services/sources.ts for why the model never chooses among them.
     const { databases: agentConnections, libraries } = await resolveSources({ tenantId, userId });
+
+    const { connectors, close } = await resolveConnectors(tenantId, input.asPerson ? userId : null);
+    closeConnectors = close;
 
     let final: Extract<AgentEvent, { type: "completed" }> | null = null;
     let failure: ApiError | null = null;
@@ -279,6 +286,7 @@ export async function* executeRun(
       client: resolved?.client ?? null,
       reportGenerator,
       libraries,
+      connectors,
       ...(hasAttachments
         ? { attachments: await loadAttachments(tenantId, attachments, earlierAttachments) }
         : {}),
@@ -341,6 +349,9 @@ export async function* executeRun(
       run: serializeRun(run),
       error: apiError.toBody(runId),
     };
+  } finally {
+    // Not awaited: a connector slow to hang up must not hold the answer back.
+    void closeConnectors();
   }
 }
 

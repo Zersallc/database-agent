@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireAdminSession } from "@/lib/require-admin";
 import { isValidRole } from "@/lib/roles";
 import { diffFields, recordAuditEvent } from "@/lib/services/audit";
+import { deleteSignIns } from "@/lib/services/mcp-sign-in";
 
 function serializeUser(user: {
   id: string;
@@ -115,6 +116,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "User not found." }, { status: 404 });
   }
 
+  // shortcut: covers the company they are in now; sign-ins left in a former company are unusable, not deleted.
+  if (existing.companyId) await deleteSignIns(existing.companyId, { userId: id });
   await prisma.user.delete({ where: { id } });
 
   await recordAuditEvent({

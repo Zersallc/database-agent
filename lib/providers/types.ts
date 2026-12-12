@@ -24,6 +24,8 @@ export const COLLECTIONS = [
   "api_keys",
   "connections",
   "model_providers",
+  "mcp_connectors",
+  "mcp_sign_ins",
   "conversations",
   "messages",
   "runs",
